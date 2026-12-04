@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080c">
+<title>Relay · one agent, one inbox</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="stage">
+  <aside class="side">
+    <div class="side-brand"><span class="logo-dot"></span>Relay</div>
+    <h1>One agent.<br>Every chat.<br>Nothing sent without you.</h1>
+    <p>Relay reads WhatsApp, Telegram, Instagram, Messenger, Teams, Gmail and Outlook in one place, tells you what needs you, and drafts replies you approve.</p>
+    <p class="side-note">Prototype · sample chats only · no real accounts connected</p>
+  </aside>
+
+  <div class="phone" id="phone">
+    <div class="statusbar"><span id="clock">7:12</span><span class="island"></span><span class="sb-icons"><i class="sig"></i><i class="bat"></i></span></div>
+
+    <main class="screens">
+      <!-- BRIEFING -->
+      <section class="screen active" id="s-briefing" data-screen="briefing">
+        <div class="scroll">
+          <header class="top">
+            <div>
+              <div class="eyebrow" id="today-label">Friday · while you were away</div>
+              <h2 class="hello">Good morning, Danish</h2>
+            </div>
+            <button class="avatar" data-go="connections" aria-label="Connections">DR</button>
+          </header>
+
+          <div class="orb-card">
+            <canvas id="orb" aria-hidden="true"></canvas>
+            <div class="orb-fallback" id="orb-fallback"></div>
+            <div class="orb-copy">
+              <div class="big-num" id="b-total">0</div>
+              <div class="orb-sub">messages came in overnight across <b id="b-chan">7</b> apps</div>
+              <p class="orb-line" id="b-line"></p>
+              <div class="row-btns">
+                <button class="btn primary" id="play-brief"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Play briefing</span></button>
+                <button class="btn ghost" data-go="talk">Ask Relay</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tri">
+            <button class="tri-item t-reply" data-jump="reply"><b id="c-reply">0</b><span>Needs you</span></button>
+            <button class="tri-item t-wait" data-jump="waiting"><b id="c-wait">0</b><span>Waiting on others</span></button>
+            <button class="tri-item t-ignore" data-jump="ignore"><b id="c-ignore">0</b><span>Can ignore</span></button>
+          </div>
+
+          <div id="brief-groups"></div>
+          <p class="foot-note">Sample chats for the demo. Relay never sends anything on its own.</p>
+        </div>
+      </section>
+
+      <!-- INBOX -->
+      <section class="screen" id="s-inbox" data-screen="inbox">
+        <div class="scroll">
+          <header class="top"><div><div class="eyebrow">Unified inbox · most important first</div><h2>Everything, one list</h2></div></header>
+          <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" placeholder="Search people or topics"></div>
+          <div class="chips" id="chan-chips"></div>
+          <div id="thread-list"></div>
+        </div>
+      </section>
+
+      <!-- THREAD -->
+      <section class="screen sub" id="s-thread" data-screen="thread">
+        <header class="bar">
+          <button class="icon-btn" id="thread-back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+          <div class="bar-title"><div id="t-name">—</div><small id="t-meta">—</small></div>
+          <button class="icon-btn" id="t-speak" aria-label="Read aloud"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg></button>
+        </header>
+        <div class="scroll" id="t-scroll">
+          <div class="agent-sum" id="t-summary"></div>
+          <div class="msgs" id="t-msgs"></div>
+          <div class="draft" id="draft" hidden>
+            <div class="draft-head"><span class="spark"></span>Relay's draft<span class="draft-state" id="draft-state">Draft</span></div>
+            <textarea id="draft-text" rows="5"></textarea>
+            <div class="chips tones">
+              <button class="chip" data-tone="short">Shorter</button>
+              <button class="chip" data-tone="warm">Warmer</button>
+              <button class="chip" data-tone="formal">More formal</button>
+              <button class="chip" data-tone="base">Original</button>
+            </div>
+            <div class="row-btns">
+              <button class="btn ghost" id="draft-speak">Read it to me</button>
+              <button class="btn primary" id="draft-approve">Approve</button>
+            </div>
+            <p class="nosend"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Nothing is sent. Approving only marks this draft ready on this device.</p>
+          </div>
+        </div>
+        <div class="thread-cta" id="thread-cta"><button class="btn primary wide" id="make-draft"><span class="spark"></span>Draft a reply</button></div>
+      </section>
+
+      <!-- TALK -->
+      <section class="screen" id="s-talk" data-screen="talk">
+        <div class="talk-wrap">
+          <header class="top"><div><div class="eyebrow">Talk to Relay</div><h2>Just say it</h2></div></header>
+          <div class="convo" id="convo">
+            <div class="say agent">Hi Danish. Ask me what needs you, for a summary, what came in on an app, or to draft a reply to someone.</div>
+          </div>
+          <div class="cmds" id="cmds">
+            <button class="chip" data-cmd="What needs me?">What needs me?</button>
+            <button class="chip" data-cmd="Summarize today">Summarize today</button>
+            <button class="chip" data-cmd="Draft a reply to Sara Malik">Draft a reply to Sara</button>
+            <button class="chip" data-cmd="What came in on WhatsApp?">What came in on WhatsApp?</button>
+          </div>
+          <div class="mic-zone">
+            <div class="mic-ring" id="mic-ring"></div>
+            <button class="mic" id="mic" aria-label="Hold to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+            <div class="mic-label" id="mic-label">Tap to talk</div>
+          </div>
+          <form class="typebox" id="typebox"><input id="typed" placeholder="Or type: draft a reply to Omar" autocomplete="off"><button class="send-ask" aria-label="Ask"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+          <p class="voice-note" id="voice-note">Voice uses your browser for now. ElevenLabs can be added later for a more natural voice.</p>
+        </div>
+      </section>
+
+      <!-- CONNECTIONS -->
+      <section class="screen" id="s-connections" data-screen="connections">
+        <div class="scroll">
+          <header class="top"><div><div class="eyebrow">Connections</div><h2>Your apps</h2></div></header>
+          <p class="honest">Real connections need each service's official login. This demo uses sample chats.</p>
+          <div id="conn-list"></div>
+          <div class="card voice-card">
+            <div class="vc-head">Voice</div>
+            <div class="conn-row"><div><b>Listening</b><small id="v-listen">Checking…</small></div><span class="pill" id="v-listen-pill">…</span></div>
+            <div class="conn-row"><div><b>Speaking</b><small id="v-speak">Checking…</small></div><span class="pill" id="v-speak-pill">…</span></div>
+            <div class="conn-row"><div><b>ElevenLabs voice</b><small>Can be added later for a more natural voice</small></div><span class="pill off">Not connected</span></div>
+          </div>
+          <div class="card">
+            <div class="vc-head">Approved drafts on this device</div>
+            <div id="approved-list"><p class="muted">None yet.</p></div>
+            <button class="btn ghost small" id="reset-demo">Reset demo</button>
+          </div>
+          <p class="foot-note">Relay prototype · nothing leaves this page · no network sends</p>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <nav class="tabbar">
+      <button class="tab active" data-go="briefing"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 1 6 6c0 5 2 6 2 6H4s2-1 2-6a6 6 0 0 1 6-6zM10 19a2 2 0 0 0 4 0"/></svg><span>Briefing</span></button>
+      <button class="tab" data-go="inbox"><svg viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></svg><span>Inbox</span><i class="dot" id="inbox-dot"></i></button>
+      <button class="tab talk-tab" data-go="talk"><span class="talk-bubble"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span>Talk</span></button>
+      <button class="tab" data-go="connections"><svg viewBox="0 0 24 24"><circle cx="7" cy="12" r="3"/><circle cx="17" cy="6" r="3"/><circle cx="17" cy="18" r="3"/><path d="m9.6 10.6 4.8-3.2M9.6 13.4l4.8 3.2"/></svg><span>Connections</span></button>
+    </nav>
+    <div class="homebar"></div>
+  </div>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="data.js"></script>
+<script src="orb.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -3,12 +3,16 @@
   var CH = {}; RELAY_CHANNELS.forEach(function (c) { CH[c.id] = c; });
   var T = RELAY_THREADS.slice();
   var byId = {}; T.forEach(function (t) { byId[t.id] = t; });
-  var KEY = 'relay-demo-v1';
-  var store = load();
+  var V = window.RelayVault;
+  var store = { drafts: {} };
+  var vault = { mode: 'loading', warned: false, sel: null };
   var state = { screen: 'briefing', filter: 'all', q: '', thread: null, prevScreen: 'inbox', speakReplies: false };
 
-  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || { drafts: {} }; } catch (e) { return { drafts: {} }; } }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+  /* Nothing is written to the device. Drafts live in this page's memory; each save also serializes (Avro) and encrypts (AES-256-GCM) them in memory. */
+  function save() {
+    if (vault.mode === 'ready') { V.sealAll(store.drafts).then(function () { if (pipeOpen()) paintPipeline(); }); return; }
+    if (!vault.warned) { vault.warned = true; toast('Encryption is not available on this page. Nothing is saved.'); }
+  }
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -204,7 +208,7 @@
   $('#draft-approve').addEventListener('click', function () {
     var d = ensureDraft(state.thread);
     d.text = $('#draft-text').value; d.approved = !d.approved; d.at = Date.now(); save(); paintDraftState(d);
-    toast(d.approved ? 'Approved on this device. Nothing was sent.' : 'Back to draft');
+    toast(d.approved ? 'Approved for this session. Nothing was sent.' : 'Back to draft');
   });
   $('#draft-speak').addEventListener('click', function () { speak($('#draft-text').value); });
   $('#t-speak').addEventListener('click', function () { var t = state.thread; speak(t.name + ' on ' + CH[t.channel].name + '. ' + t.summary); });
@@ -342,9 +346,83 @@
       var t = byId[k]; return '<div class="ap-item"><b>' + esc(t.name) + '</b> · ' + CH[t.channel].name + ' <span class="state-tag">Not sent</span><p>' + esc(store.drafts[k].text) + '</p></div>';
     }).join('') : '<p class="muted">None yet.</p>';
   }
-  $('#reset-demo').addEventListener('click', function () { store = { drafts: {} }; save(); renderApproved(); refreshLists(); toast('Demo reset'); });
+  $('#reset-demo').addEventListener('click', function () {
+    store = { drafts: {} };
+    V.clear().then(function () { if (pipeOpen()) paintPipeline(); });
+    renderApproved(); refreshLists(); toast('Session drafts cleared');
+  });
+
+  /* ---------- security: in-memory pipeline ---------- */
+  function pipeOpen() { return !$('#pipe').hidden; }
+  function paintPipeline() {
+    var ids = V.ids(), box = $('#pipe-body'), sel = $('#pipe-sel');
+    if (ids.indexOf(vault.sel) < 0) vault.sel = ids[0] || null;
+    sel.hidden = ids.length < 2;
+    sel.innerHTML = ids.map(function (id) { return '<option value="' + id + '"' + (id === vault.sel ? ' selected' : '') + '>' + esc(byId[id] ? byId[id].name : id) + '</option>'; }).join('');
+    if (!vault.sel) { box.innerHTML = '<p class="muted">No draft in memory yet. Open a thread and tap “Draft a reply”, then come back.</p>'; return; }
+    var r = V.record(vault.sel), plain = r.plain, name = byId[vault.sel] ? byId[vault.sel].name : vault.sel;
+    box.innerHTML =
+      step(1, 'Draft in memory', 'Plain text, only in this page', '<div class="pv-plain"><b>' + esc(name) + '</b><br>' + esc(plain.text) + '</div>' +
+        '<div class="pv-meta">approved: ' + plain.approved + ' · at: ' + plain.at + '</div>') +
+      step(2, 'Serialized with Avro', r.avro.length + ' bytes · RelayDraft schema', '<pre class="stored">' + V.hex(r.avro) + '</pre>') +
+      step(3, 'Encrypted with AES-256-GCM', r.ct.length + ' bytes · 12-byte IV', '<div class="pv-meta">IV (base64)</div><pre class="stored">' + V.b64(r.iv) + '</pre><div class="pv-meta">Ciphertext (base64)</div><pre class="stored">' + V.b64(r.ct) + '</pre>') +
+      '<p class="pv-check" id="pv-check">Checking round trip…</p>' +
+      '<details class="pv-schema"><summary>Avro schema</summary><pre class="stored">' + esc(JSON.stringify(V.schema, null, 1)) + '</pre></details>';
+    var shown = vault.sel;
+    V.open(shown).then(function (d) {
+      var el = $('#pv-check'); if (!el) return;
+      var same = d && d.text === plain.text && d.approved === plain.approved && d.threadId === plain.threadId;
+      el.textContent = same ? '✓ Decrypted and decoded in memory: matches the draft. The ciphertext is not the text.' : 'Round trip did not match.';
+    });
+  }
+  function step(n, title, sub, html) { return '<div class="pv-step"><div class="pv-n">' + n + '</div><div class="pv-main"><b>' + title + '</b><small>' + sub + '</small>' + html + '</div></div>'; }
+  $('#show-pipe').addEventListener('click', function () {
+    var open = $('#pipe').hidden; $('#pipe').hidden = !open; this.textContent = open ? 'Hide pipeline' : 'Show pipeline';
+    if (open) paintPipeline();
+  });
+  $('#pipe-sel').addEventListener('change', function () { vault.sel = this.value; paintPipeline(); });
+
+  function renderSecurity() {
+    var ok = vault.mode === 'ready', loading = vault.mode === 'loading';
+    var pill = $('#sec-pill');
+    pill.textContent = ok ? 'Nothing saved' : loading ? 'Checking…' : 'Not active';
+    pill.className = 'pill' + (ok ? '' : ' off');
+    $('#sec-unavail').hidden = ok || loading;
+    $('#sec-unavail').textContent = 'Encryption needs a secure page (https or localhost). Without it Relay does not encrypt, and still saves nothing. Sample chats work as usual.';
+    $('#show-pipe').parentNode.hidden = !ok;
+    if (!ok) $('#pipe').hidden = true;
+    var de = $('#draft-enc');
+    de.querySelector('span').textContent = ok ? 'Serialized with Avro, encrypted with AES-256-GCM in memory. Nothing is saved.' : loading ? 'Checking encryption…' : 'Encryption is not available on this page. Nothing is saved.';
+    var eb = $('#enc-badge');
+    eb.dataset.state = ok ? 'on' : loading ? 'loading' : 'off';
+    $('#eb-main').textContent = ok ? 'Encrypted' : loading ? 'Checking' : 'Not active';
+    $('#eb-sub').textContent = ok ? 'Nothing saved' : loading ? 'encryption' : 'needs https';
+  }
+  $('#enc-badge').addEventListener('click', function () {
+    state.prevScreen = 'inbox'; go('connections');
+    var sc = $('#s-connections .scroll'); sc.scrollTop = $('#sec-card').offsetTop - 20;
+  });
+
+  /* ---------- install (PWA) ---------- */
+  /* Only a hint inside Connections. The browser's own install prompt is shown only if the person taps "Install". */
+  (function () {
+    var deferred = null, btn = $('#install-btn'), pill = $('#install-pill');
+    var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    if (standalone) { $('#install-lead').textContent = 'Relay is installed on this device.'; $('#install-steps').hidden = true; pill.textContent = 'Installed'; pill.className = 'pill'; }
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; if (!standalone) btn.hidden = false; });
+    btn.addEventListener('click', function () {
+      if (!deferred) return; deferred.prompt();
+      deferred.userChoice.then(function () { deferred = null; btn.hidden = true; });
+    });
+    window.addEventListener('appinstalled', function () { btn.hidden = true; toast('Relay installed'); });
+    /* Service worker caches the static app shell only. It never sees drafts or keys. */
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    }
+  })();
 
   /* ---------- boot ---------- */
-  renderBriefing(); renderChips(); renderInbox(); renderConnections();
+  renderBriefing(); renderChips(); renderInbox(); renderConnections(); renderSecurity();
+  V.init().then(function (r) { vault.mode = r.status; renderSecurity(); });
   window.Relay = { go: go, openThread: openThread, handle: handle };
 })();
